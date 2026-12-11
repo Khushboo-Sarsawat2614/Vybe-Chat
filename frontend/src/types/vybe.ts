@@ -147,6 +147,9 @@ export interface DashboardBootstrap {
     isRead: boolean;
     createdAt: string;
   }>;
+  capabilities?: {
+    emailVerification: boolean;
+  };
 }
 
 export interface ActiveSessionItem {

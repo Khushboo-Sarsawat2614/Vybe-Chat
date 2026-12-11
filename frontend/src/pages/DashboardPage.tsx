@@ -566,8 +566,8 @@ export function DashboardPage() {
             </div>
           </motion.div>
 
-          {/* Email verification notice if unverified */}
-          {user && !user.emailVerified && (
+          {/* Email verification notice if unverified and email delivery is configured */}
+          {user && !user.emailVerified && bootstrap?.capabilities?.emailVerification && (
             <div className="vybe-alert-warn mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs">
               <span>
                 Verify your email ({user.email}) to unlock full social trust & recovery protection.
@@ -575,8 +575,12 @@ export function DashboardPage() {
               <button
                 type="button"
                 onClick={async () => {
-                  const msg = await authApi.resendVerification();
-                  showToast(msg);
+                  try {
+                    const msg = await authApi.resendVerification();
+                    showToast(msg);
+                  } catch (err) {
+                    showToast((err as Error).message);
+                  }
                 }}
                 className="rounded-lg border border-current/25 px-3 py-1 font-semibold transition hover:opacity-80"
               >

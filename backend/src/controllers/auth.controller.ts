@@ -38,6 +38,7 @@ export async function getProviders(_req: Request, res: Response): Promise<void> 
     success: true,
     data: {
       google: env.googleOAuthEnabled,
+      emailVerification: env.smtpEnabled,
     },
   });
 }

@@ -1,4 +1,5 @@
 import { MoodType, PresenceStatus, ThemePreset } from '@prisma/client';
+import { env } from '../config/env';
 import { prisma } from '../config/database';
 import { getOnlineUserIds } from '../config/redis';
 import { sanitizePlainText } from '../utils/crypto';
@@ -210,6 +211,9 @@ export async function getDashboardBootstrap(userId: string) {
       },
     })),
     notifications,
+    capabilities: {
+      emailVerification: env.smtpEnabled,
+    },
   };
 }
 

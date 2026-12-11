@@ -293,6 +293,7 @@ describe('VYBE Auth & Dashboard API Integration', () => {
     const providers = await request(app).get('/api/v1/auth/providers');
     expect(providers.status).toBe(200);
     expect(providers.body.data.google).toBe(false);
+    expect(providers.body.data.emailVerification).toBe(false);
   });
 
   it('rejects unauthenticated access to /auth/me and /dashboard/bootstrap', async () => {
@@ -349,6 +350,7 @@ describe('VYBE Auth & Dashboard API Integration', () => {
       .set('Authorization', `Bearer ${accessToken}`);
     expect(dashRes.status).toBe(200);
     expect(dashRes.body.data.stats.xp).toBe(50);
+    expect(dashRes.body.data.capabilities.emailVerification).toBe(false);
 
     // Refresh token rotation
     const refreshRes = await request(app)

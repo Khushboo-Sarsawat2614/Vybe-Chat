@@ -82,4 +82,7 @@ export const env = {
   googleOAuthEnabled: Boolean(
     parsed.data.GOOGLE_CLIENT_ID && parsed.data.GOOGLE_CLIENT_SECRET,
   ),
+  smtpEnabled: Boolean(
+    parsed.data.SMTP_HOST && parsed.data.SMTP_USER && parsed.data.SMTP_PASS,
+  ),
 };

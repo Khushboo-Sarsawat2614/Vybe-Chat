@@ -532,6 +532,10 @@ export async function verifyEmail(rawToken: string): Promise<void> {
 }
 
 export async function resendVerification(userId: string): Promise<void> {
+  if (!env.smtpEnabled) {
+    throw new BadRequestError('Email delivery is not configured on the server');
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, emailVerified: true },
