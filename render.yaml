@@ -47,4 +47,4 @@ databases:
     databaseName: vybe_db
     user: vybe
     plan: free
-    postgresVersion: "16"
+    version: "16"
