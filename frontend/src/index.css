@@ -1,0 +1,170 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --vybe-bg: #08090f;
+  --vybe-surface: rgba(16, 18, 28, 0.84);
+  --vybe-surface-alt: rgba(24, 27, 41, 0.78);
+  --vybe-surface-solid: #11131f;
+  --vybe-primary: #7c3aed;
+  --vybe-accent: #06b6d4;
+  --vybe-glow: rgba(124, 58, 237, 0.38);
+  --vybe-text: #f8fafc;
+  --vybe-muted: #94a3b8;
+  --vybe-border: rgba(148, 163, 184, 0.16);
+  --vybe-hover: rgba(255, 255, 255, 0.06);
+  --vybe-specular: rgba(255, 255, 255, 0.07);
+  --vybe-shadow: rgba(2, 6, 23, 0.62);
+  --vybe-danger-text: #fda4af;
+  --vybe-danger-bg: rgba(244, 63, 94, 0.14);
+  --vybe-danger-border: rgba(244, 63, 94, 0.34);
+  --vybe-success-text: #6ee7b7;
+  --vybe-success-bg: rgba(16, 185, 129, 0.14);
+  --vybe-success-border: rgba(16, 185, 129, 0.34);
+  --vybe-warn-text: #fcd34d;
+  --vybe-warn-bg: rgba(245, 158, 11, 0.14);
+  --vybe-warn-border: rgba(245, 158, 11, 0.34);
+}
+
+html,
+body {
+  background-color: var(--vybe-bg);
+  color: var(--vybe-text);
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+
+/* Crisp custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--vybe-muted) 32%, transparent);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--vybe-primary);
+}
+
+@layer components {
+  .vybe-panel,
+  .vybe-glass {
+    background: var(--vybe-surface);
+    backdrop-filter: blur(16px) saturate(135%);
+    -webkit-backdrop-filter: blur(16px) saturate(135%);
+    border: 1px solid var(--vybe-border);
+    box-shadow: inset 0 1px 0 0 var(--vybe-specular);
+  }
+
+  .vybe-panel-solid {
+    background: var(--vybe-surface-solid);
+    border: 1px solid var(--vybe-border);
+    box-shadow:
+      inset 0 1px 0 0 var(--vybe-specular),
+      0 20px 50px -20px var(--vybe-shadow);
+  }
+
+  .vybe-inset {
+    background: var(--vybe-surface-alt);
+    border: 1px solid var(--vybe-border);
+  }
+
+  .vybe-glass-hover {
+    @apply transition-all duration-200;
+  }
+
+  .vybe-glass-hover:hover {
+    border-color: color-mix(in srgb, var(--vybe-accent) 45%, var(--vybe-border));
+    box-shadow:
+      inset 0 1px 0 0 var(--vybe-specular),
+      0 10px 28px -12px var(--vybe-glow);
+  }
+
+  .vybe-gradient-text {
+    background: linear-gradient(118deg, var(--vybe-text) 0%, var(--vybe-accent) 55%, var(--vybe-primary) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .vybe-btn-primary {
+    background: var(--vybe-primary);
+    background-image: linear-gradient(
+      135deg,
+      var(--vybe-primary) 0%,
+      color-mix(in srgb, var(--vybe-primary) 65%, var(--vybe-accent) 35%) 100%
+    );
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.22),
+      0 10px 26px -10px var(--vybe-glow);
+    @apply relative overflow-hidden font-semibold transition-all duration-200;
+  }
+
+  .vybe-btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.06);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.28),
+      0 14px 32px -10px var(--vybe-glow);
+  }
+
+  .vybe-btn-primary:active:not(:disabled) {
+    transform: translateY(0px) scale(0.985);
+  }
+
+  .vybe-input {
+    @apply w-full rounded-xl border border-[var(--vybe-border)] bg-[var(--vybe-surface-alt)] text-[var(--vybe-text)] placeholder:text-[var(--vybe-muted)] outline-none transition-colors duration-150;
+  }
+
+  .vybe-input:focus {
+    border-color: var(--vybe-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--vybe-accent) 16%, transparent);
+  }
+
+  .vybe-alert-danger {
+    background: var(--vybe-danger-bg);
+    border: 1px solid var(--vybe-danger-border);
+    color: var(--vybe-danger-text);
+  }
+
+  .vybe-alert-success {
+    background: var(--vybe-success-bg);
+    border: 1px solid var(--vybe-success-border);
+    color: var(--vybe-success-text);
+  }
+
+  .vybe-alert-warn {
+    background: var(--vybe-warn-bg);
+    border: 1px solid var(--vybe-warn-border);
+    color: var(--vybe-warn-text);
+  }
+}
+
+/* Spatial studio dot-matrix & subtle coordinate grid */
+.vybe-grid-overlay {
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--vybe-muted) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(to right, color-mix(in srgb, var(--vybe-border) 50%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--vybe-border) 50%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px, 72px 72px, 72px 72px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
