@@ -12,6 +12,16 @@ export async function listFriends(req: Request, res: Response, next: NextFunctio
   }
 }
 
+export async function searchUsers(req: Request, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const q = String(req.query.q || '');
+    const users = await socialService.searchUsers(req.user!.id, q);
+    res.json({ success: true, data: { users } });
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function sendRequest(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const requestRecord = await socialService.sendFriendRequest(

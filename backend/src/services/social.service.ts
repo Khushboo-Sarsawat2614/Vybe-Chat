@@ -82,7 +82,16 @@ export async function listFriendsAndRequests(userId: string) {
     }),
     prisma.blockedUser.findMany({
       where: { blockerId: userId },
-      select: { blockedId: true },
+      include: {
+        blocked: {
+          select: {
+            id: true,
+            username: true,
+            profile: { select: { displayName: true, avatarUrl: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
     }),
     getOnlineUserIds(),
   ]);
@@ -134,7 +143,108 @@ export async function listFriendsAndRequests(userId: string) {
       },
     })),
     blockedUserIds: blocked.map((b) => b.blockedId),
+    blockedUsers: blocked.map((b) => ({
+      id: b.blocked?.id ?? b.blockedId,
+      username: b.blocked?.username ?? '',
+      displayName: b.blocked?.profile?.displayName || b.blocked?.username || 'Unknown User',
+      avatarUrl: b.blocked?.profile?.avatarUrl || null,
+      blockedAt: b.createdAt,
+    })),
   };
+}
+
+export async function searchUsers(userId: string, query: string) {
+  const q = sanitizePlainText(query).replace(/^@+/, '').trim();
+  if (!q) return [];
+
+  const [users, friendships, pendingRequests, blocks] = await Promise.all([
+    prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        status: 'ACTIVE',
+        OR: [
+          { username: { contains: q, mode: 'insensitive' } },
+          { profile: { displayName: { contains: q, mode: 'insensitive' } } },
+        ],
+      },
+      select: {
+        id: true,
+        username: true,
+        profile: {
+          select: {
+            displayName: true,
+            avatarUrl: true,
+            customStatus: true,
+          },
+        },
+        mood: { select: { customEmoji: true } },
+      },
+      orderBy: { username: 'asc' },
+      take: 12,
+    }),
+    prisma.friendship.findMany({
+      where: { OR: [{ userAId: userId }, { userBId: userId }] },
+      select: { userAId: true, userBId: true },
+    }),
+    prisma.friendRequest.findMany({
+      where: {
+        status: 'PENDING',
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      select: { id: true, senderId: true, receiverId: true },
+    }),
+    prisma.blockedUser.findMany({
+      where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+      select: { blockerId: true, blockedId: true },
+    }),
+  ]);
+
+  const friendIds = new Set(
+    friendships.map((f) => (f.userAId === userId ? f.userBId : f.userAId)),
+  );
+  const outgoingMap = new Map<string, string>();
+  const incomingMap = new Map<string, string>();
+  for (const r of pendingRequests) {
+    if (r.senderId === userId) outgoingMap.set(r.receiverId, r.id);
+    if (r.receiverId === userId) incomingMap.set(r.senderId, r.id);
+  }
+  const blockedByMe = new Set(blocks.filter((b) => b.blockerId === userId).map((b) => b.blockedId));
+  const blockedMe = new Set(blocks.filter((b) => b.blockedId === userId).map((b) => b.blockerId));
+
+  return users
+    .filter((u) => !blockedMe.has(u.id))
+    .map((u) => {
+      let relationship:
+        | 'NONE'
+        | 'FRIEND'
+        | 'OUTGOING_PENDING'
+        | 'INCOMING_PENDING'
+        | 'BLOCKED_BY_ME' = 'NONE';
+      let requestId: string | null = null;
+
+      if (blockedByMe.has(u.id)) {
+        relationship = 'BLOCKED_BY_ME';
+      } else if (friendIds.has(u.id)) {
+        relationship = 'FRIEND';
+      } else if (incomingMap.has(u.id)) {
+        relationship = 'INCOMING_PENDING';
+        requestId = incomingMap.get(u.id) || null;
+      } else if (outgoingMap.has(u.id)) {
+        relationship = 'OUTGOING_PENDING';
+        requestId = outgoingMap.get(u.id) || null;
+      }
+
+      return {
+        id: u.id,
+        username: u.username,
+        displayName: u.profile?.displayName || u.username,
+        avatarUrl: u.profile?.avatarUrl || null,
+        customStatus: u.profile?.customStatus || null,
+        moodEmoji: u.mood?.customEmoji || '✨',
+        relationship,
+        requestId,
+      };
+    });
 }
 
 export async function sendFriendRequest(
@@ -142,8 +252,16 @@ export async function sendFriendRequest(
   targetUsername: string,
   message?: string,
 ) {
-  const target = await prisma.user.findUnique({
-    where: { username: targetUsername.toLowerCase() },
+  const cleanInput = targetUsername.trim().replace(/^@+/, '');
+  if (!cleanInput) {
+    throw new BadRequestError('Please enter a username or display name');
+  }
+
+  let target = await prisma.user.findFirst({
+    where: {
+      username: { equals: cleanInput, mode: 'insensitive' },
+      status: 'ACTIVE',
+    },
     select: {
       id: true,
       username: true,
@@ -151,6 +269,30 @@ export async function sendFriendRequest(
       profile: { select: { displayName: true } },
     },
   });
+
+  if (!target) {
+    const displayNameMatches = await prisma.user.findMany({
+      where: {
+        id: { not: senderId },
+        status: 'ACTIVE',
+        profile: { displayName: { equals: cleanInput, mode: 'insensitive' } },
+      },
+      select: {
+        id: true,
+        username: true,
+        status: true,
+        profile: { select: { displayName: true } },
+      },
+      take: 2,
+    });
+    if (displayNameMatches.length === 1) {
+      target = displayNameMatches[0];
+    } else if (displayNameMatches.length > 1) {
+      throw new ConflictError(
+        'Multiple users match that name. Please pick one from search results or use their @username.',
+      );
+    }
+  }
 
   if (!target || target.status !== 'ACTIVE') {
     throw new NotFoundError('User not found');
@@ -168,6 +310,9 @@ export async function sendFriendRequest(
     },
   });
   if (blockExists) {
+    if (blockExists.blockerId === senderId) {
+      throw new ForbiddenError('You blocked this user. Unblock them first to connect.');
+    }
     throw new ForbiddenError('Cannot connect with this user');
   }
 

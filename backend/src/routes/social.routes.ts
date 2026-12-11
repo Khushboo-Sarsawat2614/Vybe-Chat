@@ -15,6 +15,7 @@ const router = Router();
 router.use(requireAuth, apiRateLimiter);
 
 router.get('/friends', socialController.listFriends);
+router.get('/search', socialController.searchUsers);
 router.post('/friends/request', validateBody(sendFriendRequestSchema), socialController.sendRequest);
 router.post(
   '/friends/requests/:requestId/respond',

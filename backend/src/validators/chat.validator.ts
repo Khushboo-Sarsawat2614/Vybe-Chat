@@ -4,9 +4,8 @@ export const sendFriendRequestSchema = z.object({
   targetUsername: z
     .string()
     .trim()
-    .toLowerCase()
-    .min(3, 'Username must be at least 3 characters')
-    .max(24),
+    .min(2, 'Enter at least 2 characters')
+    .max(40),
   message: z.string().trim().max(180).optional(),
 });
 

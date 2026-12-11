@@ -39,6 +39,7 @@ import { PROFILE_FRAMES, UNIVERSE_ENVIRONMENTS, type ProfileFrameConfig } from '
 import { authApi } from '../services/authApi';
 import { dashboardApi } from '../services/dashboardApi';
 import { featuresApi } from '../services/featuresApi';
+import { socialApi } from '../services/socialApi';
 import { getSocket } from '../services/socket';
 import { useAuthStore } from '../store/authStore';
 import type { MoodType, PresenceStatus, ThemePreset, UserTheme } from '../types/vybe';
@@ -95,7 +96,7 @@ export function DashboardPage() {
   const { data: searchResults } = useQuery({
     queryKey: ['dashboard-search', debouncedQuery],
     queryFn: () => dashboardApi.search(debouncedQuery),
-    enabled: debouncedQuery.length >= 2,
+    enabled: debouncedQuery.length >= 1,
   });
 
   const { data: securityData, refetch: refetchSessions } = useQuery({
@@ -446,7 +447,7 @@ export function DashboardPage() {
                   placeholder="Search friends, rooms, universes…"
                   className="vybe-input py-2 pl-9 pr-3 text-xs sm:text-sm"
                 />
-                {debouncedQuery.length >= 2 && searchResults && (
+                {debouncedQuery.length >= 1 && searchResults && (
                   <div className="vybe-panel-solid absolute left-0 right-0 top-11 z-40 rounded-2xl p-3">
                     <p className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--vybe-muted)]">
                       Search Results
@@ -458,13 +459,28 @@ export function DashboardPage() {
                         {searchResults.users.map((u) => (
                           <div
                             key={u.id}
-                            className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-[var(--vybe-hover)]"
+                            className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-[var(--vybe-hover)]"
                           >
-                            <span>
+                            <span className="truncate">
                               {u.profile?.displayName || u.username}{' '}
-                              <span className="text-[var(--vybe-muted)]">@{u.username}</span>
+                              <span className="text-[var(--vybe-muted)]">@{u.username}</span>{' '}
+                              <span>{u.mood?.customEmoji || '✨'}</span>
                             </span>
-                            <span>{u.mood?.customEmoji || '✨'}</span>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await socialApi.sendFriendRequest(u.username);
+                                  showToast(`Friend request sent to @${u.username}`);
+                                  setSearchQuery('');
+                                } catch (err) {
+                                  showToast((err as Error).message);
+                                }
+                              }}
+                              className="vybe-btn-primary shrink-0 rounded-lg px-2 py-1 text-[10px]"
+                            >
+                              Add
+                            </button>
                           </div>
                         ))}
                         {searchResults.conversations.map((c) => (

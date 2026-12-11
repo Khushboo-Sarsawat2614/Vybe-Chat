@@ -310,7 +310,7 @@ export async function markNotificationsRead(userId: string, notificationId?: str
 }
 
 export async function searchDirectory(userId: string, query: string) {
-  const q = sanitizePlainText(query);
+  const q = sanitizePlainText(query).replace(/^@+/, '').trim();
   if (!q) return { users: [], conversations: [] };
 
   const [users, conversations] = await Promise.all([

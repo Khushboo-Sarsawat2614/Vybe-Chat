@@ -38,6 +38,32 @@ export interface OutgoingFriendRequest {
   };
 }
 
+export interface BlockedUserItem {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  blockedAt: string;
+}
+
+export type UserSearchRelationship =
+  | 'NONE'
+  | 'FRIEND'
+  | 'OUTGOING_PENDING'
+  | 'INCOMING_PENDING'
+  | 'BLOCKED_BY_ME';
+
+export interface UserSearchItem {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  customStatus: string | null;
+  moodEmoji: string;
+  relationship: UserSearchRelationship;
+  requestId: string | null;
+}
+
 export interface ConversationParticipant {
   id: string;
   username: string;

@@ -1,7 +1,9 @@
 import type {
+  BlockedUserItem,
   FriendItem,
   IncomingFriendRequest,
   OutgoingFriendRequest,
+  UserSearchItem,
 } from '../types/chat';
 import { api } from './api';
 
@@ -11,9 +13,15 @@ export const socialApi = {
     incomingRequests: IncomingFriendRequest[];
     outgoingRequests: OutgoingFriendRequest[];
     blockedUserIds: string[];
+    blockedUsers: BlockedUserItem[];
   }> {
     const res = await api.get('/social/friends');
     return res.data.data;
+  },
+
+  async searchUsers(q: string): Promise<UserSearchItem[]> {
+    const res = await api.get('/social/search', { params: { q } });
+    return res.data.data.users;
   },
 
   async sendFriendRequest(targetUsername: string, message?: string): Promise<void> {

@@ -35,6 +35,15 @@ vi.mock('../src/config/database', () => {
     user: {
       findFirst: vi.fn(async ({ where }: any) => {
         for (const u of store.users.values()) {
+          if (where?.status && u.status !== where.status) continue;
+          if (where?.username?.equals) {
+            const needle = String(where.username.equals);
+            const match =
+              where.username.mode === 'insensitive'
+                ? u.username.toLowerCase() === needle.toLowerCase()
+                : u.username === needle;
+            if (match) return u;
+          }
           if (where?.OR) {
             for (const c of where.OR) {
               if (c.email && u.email === c.email) return u;
@@ -43,6 +52,38 @@ vi.mock('../src/config/database', () => {
           }
         }
         return null;
+      }),
+      findMany: vi.fn(async ({ where }: any) => {
+        const out = [];
+        for (const u of store.users.values()) {
+          if (where?.id?.not && u.id === where.id.not) continue;
+          if (where?.status && u.status !== where.status) continue;
+          if (where?.profile?.displayName?.equals) {
+            const needle = String(where.profile.displayName.equals);
+            const dn = u.profile?.displayName || '';
+            const match =
+              where.profile.displayName.mode === 'insensitive'
+                ? dn.toLowerCase() === needle.toLowerCase()
+                : dn === needle;
+            if (!match) continue;
+          }
+          if (where?.OR) {
+            const orMatch = where.OR.some((c: any) => {
+              if (c.username?.contains) {
+                const q = String(c.username.contains).toLowerCase();
+                return u.username.toLowerCase().includes(q);
+              }
+              if (c.profile?.displayName?.contains) {
+                const q = String(c.profile.displayName.contains).toLowerCase();
+                return (u.profile?.displayName || '').toLowerCase().includes(q);
+              }
+              return false;
+            });
+            if (!orMatch) continue;
+          }
+          out.push(u);
+        }
+        return out;
       }),
       findUnique: vi.fn(async ({ where }: any) => {
         if (where?.id) return store.users.get(where.id) || null;
@@ -166,9 +207,39 @@ vi.mock('../src/config/database', () => {
         }
         return null;
       }),
-      findMany: vi.fn(async () => []),
-      upsert: vi.fn(async ({ create }: any) => create),
-      deleteMany: vi.fn(async () => ({ count: 0 })),
+      findMany: vi.fn(async ({ where }: any) => {
+        const out = [];
+        for (const b of store.blocked.values()) {
+          const matchesBlocker = where?.blockerId && b.blockerId === where.blockerId;
+          const matchesOr =
+            where?.OR &&
+            where.OR.some(
+              (c: any) =>
+                (c.blockerId && b.blockerId === c.blockerId) ||
+                (c.blockedId && b.blockedId === c.blockedId),
+            );
+          if (matchesBlocker || matchesOr || !where) {
+            out.push({ ...b, blocked: store.users.get(b.blockedId) || null });
+          }
+        }
+        return out;
+      }),
+      upsert: vi.fn(async ({ where, create }: any) => {
+        const key = `${where.blockerId_blockedId.blockerId}:${where.blockerId_blockedId.blockedId}`;
+        const rec = { id: nextId('blk'), createdAt: new Date(), ...create };
+        store.blocked.set(key, rec);
+        return rec;
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        let count = 0;
+        for (const [k, b] of store.blocked.entries()) {
+          if (b.blockerId === where.blockerId && b.blockedId === where.blockedId) {
+            store.blocked.delete(k);
+            count++;
+          }
+        }
+        return { count };
+      }),
     },
     friendRequest: {
       findUnique: vi.fn(async ({ where }: any) => {
@@ -196,6 +267,21 @@ vi.mock('../src/config/database', () => {
         if (r) Object.assign(r, data);
         return r;
       }),
+      updateMany: vi.fn(async ({ where, data }: any) => {
+        let count = 0;
+        for (const r of store.friendRequests.values()) {
+          if (where?.status && r.status !== where.status) continue;
+          if (where?.OR) {
+            const ok = where.OR.some(
+              (c: any) => r.senderId === c.senderId && r.receiverId === c.receiverId,
+            );
+            if (!ok) continue;
+          }
+          Object.assign(r, data);
+          count++;
+        }
+        return { count };
+      }),
     },
     friendship: {
       findUnique: vi.fn(async ({ where }: any) => {
@@ -220,6 +306,11 @@ vi.mock('../src/config/database', () => {
         const f = { id: nextId('fr'), ...create };
         store.friendships.set(key, f);
         return f;
+      }),
+      deleteMany: vi.fn(async ({ where }: any) => {
+        const key = `${where.userAId}:${where.userBId}`;
+        const existed = store.friendships.delete(key);
+        return { count: existed ? 1 : 0 };
       }),
     },
     friendshipStreak: {
@@ -471,6 +562,7 @@ describe('VYBE Phase 2: Social, Rooms, Messages & Socket.io', () => {
     store.devices.clear();
     store.friendRequests.clear();
     store.friendships.clear();
+    store.blocked.clear();
     store.conversations.clear();
     store.members.clear();
     store.messages.clear();
@@ -724,5 +816,65 @@ describe('VYBE Phase 2: Social, Rooms, Messages & Socket.io', () => {
 
     aliceSock.close();
     bobSock.close();
+  });
+
+  it('supports case-insensitive user search and blocking/unblocking users', async () => {
+    const alice = await registerUser('search_alice');
+    const bob = await registerUser('search_bob'); // displayName is SEARCH_BOB
+
+    // Search with mixed/capital letters by displayName and @username
+    const searchRes = await request(app)
+      .get('/api/v1/social/search?q=SEARCH_BOB')
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data.users).toHaveLength(1);
+    expect(searchRes.body.data.users[0].username).toBe('search_bob');
+    expect(searchRes.body.data.users[0].relationship).toBe('NONE');
+
+    // Send friend request using capitalized displayName
+    const reqRes = await request(app)
+      .post('/api/v1/social/friends/request')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ targetUsername: 'SEARCH_BOB' });
+    expect(reqRes.status).toBe(201);
+
+    // Block Bob
+    const blockRes = await request(app)
+      .post('/api/v1/social/block')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ targetUserId: bob.user.id });
+    expect(blockRes.status).toBe(200);
+
+    // Blocked user is listed with user details in /social/friends and marked BLOCKED_BY_ME in search
+    const listBlockedRes = await request(app)
+      .get('/api/v1/social/friends')
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(listBlockedRes.status).toBe(200);
+    expect(listBlockedRes.body.data.blockedUsers).toHaveLength(1);
+    expect(listBlockedRes.body.data.blockedUsers[0].username).toBe('search_bob');
+
+    const searchWhileBlocked = await request(app)
+      .get('/api/v1/social/search?q=Search_Bob')
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(searchWhileBlocked.status).toBe(200);
+    expect(searchWhileBlocked.body.data.users[0].relationship).toBe('BLOCKED_BY_ME');
+
+    // Unblock Bob
+    const unblockRes = await request(app)
+      .delete(`/api/v1/social/block/${bob.user.id}`)
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(unblockRes.status).toBe(200);
+
+    const listAfterUnblock = await request(app)
+      .get('/api/v1/social/friends')
+      .set('Authorization', `Bearer ${alice.token}`);
+    expect(listAfterUnblock.body.data.blockedUsers).toHaveLength(0);
+
+    // Can now send friend request again using uppercase @username
+    const reqAgain = await request(app)
+      .post('/api/v1/social/friends/request')
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ targetUsername: '@SEARCH_BOB' });
+    expect(reqAgain.status).toBe(201);
   });
 });

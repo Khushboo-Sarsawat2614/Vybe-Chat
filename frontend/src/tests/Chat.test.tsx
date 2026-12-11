@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AiAssistantModal } from '../components/chat/AiAssistantModal';
+import { SocialDrawer } from '../components/chat/SocialDrawer';
 import { LivingEffectsOverlay } from '../components/living-ui/LivingEffectsOverlay';
 import { NotificationBell } from '../components/living-ui/NotificationBell';
 import { UniverseStage } from '../components/living-ui/UniverseStage';
@@ -10,6 +11,7 @@ import { StoriesBar } from '../components/social/StoriesBar';
 import { applyThemeVariables } from '../config/themes';
 import { PROFILE_FRAMES, UNIVERSE_ENVIRONMENTS } from '../config/universes';
 import { ChatPage } from '../pages/ChatPage';
+import { socialApi } from '../services/socialApi';
 
 describe('VYBE Phase 2 & 3 Chat Workspace', () => {
   it('renders conversation rail and universe empty state', () => {
@@ -73,5 +75,59 @@ describe('VYBE Phase 2 & 3 Chat Workspace', () => {
     expect(screen.getByText(/24h Mood Stories/i)).toBeInTheDocument();
     expect(screen.getByText(/Privacy-First AI Consent/i)).toBeInTheDocument();
     expect(screen.getByText(/What did I miss\?/i)).toBeInTheDocument();
+  });
+
+  it('preserves capital letters in Find Friend input and renders Blocked Users with Unblock action', async () => {
+    vi.spyOn(socialApi, 'listFriends').mockResolvedValue({
+      friends: [],
+      incomingRequests: [],
+      outgoingRequests: [],
+      blockedUserIds: ['u_blk_1'],
+      blockedUsers: [
+        {
+          id: 'u_blk_1',
+          username: 'khushboo',
+          displayName: 'Khushboo',
+          avatarUrl: null,
+          blockedAt: new Date().toISOString(),
+        },
+      ],
+    });
+    const searchSpy = vi.spyOn(socialApi, 'searchUsers').mockResolvedValue([
+      {
+        id: 'u_2',
+        username: 'nova_star',
+        displayName: 'Nova Star',
+        avatarUrl: null,
+        customStatus: null,
+        moodEmoji: '✨',
+        relationship: 'NONE',
+        requestId: null,
+      },
+    ]);
+    const unblockSpy = vi.spyOn(socialApi, 'unblockUser').mockResolvedValue(undefined);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <SocialDrawer open={true} onClose={() => undefined} onStartDirectChat={() => undefined} />
+      </QueryClientProvider>,
+    );
+
+    const input = screen.getByPlaceholderText(/Search name or @username/i) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'Nova' } });
+    expect(input.value).toBe('Nova');
+
+    await waitFor(() => {
+      expect(searchSpy).toHaveBeenCalledWith('Nova');
+    });
+    expect(await screen.findByText(/Nova Star/i)).toBeInTheDocument();
+
+    expect(await screen.findByText(/Blocked Users \(1\)/i)).toBeInTheDocument();
+    const unblockBtn = screen.getByRole('button', { name: /Unblock/i });
+    fireEvent.click(unblockBtn);
+    await waitFor(() => {
+      expect(unblockSpy).toHaveBeenCalledWith('u_blk_1');
+    });
   });
 });
