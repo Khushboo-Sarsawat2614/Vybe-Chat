@@ -44,7 +44,4 @@ services:
 
 databases:
   - name: vybe-postgres
-    databaseName: vybe_db
-    user: vybe
     plan: free
-    version: "16"
